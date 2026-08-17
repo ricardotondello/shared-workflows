@@ -2,6 +2,10 @@ name: Sonar Cloud
 
 on:
   workflow_call:
+    inputs:
+      test_file_path:
+        required: true
+        type: string
     secrets:
       SONAR_TOKEN:
         required: true
@@ -9,7 +13,7 @@ on:
         required: true
       SONAR_ORGNAME:
         required: true
-        
+
 jobs:
   sonar-cloud:
     name: Sonarcloud
@@ -44,6 +48,6 @@ jobs:
           dotnet-sonarscanner begin /k:"${{ secrets.SONAR_PROJECTKEY }}" /o:"${{ secrets.SONAR_ORGNAME }}" /d:sonar.token="${{ secrets.SONAR_TOKEN }}" /d:sonar.host.url="https://sonarcloud.io" /d:sonar.cs.opencover.reportsPaths=coverage.xml
           dotnet restore -p:RestorePackagesWithLockFile=True
           dotnet build --no-restore
-          coverlet "${{ secrets.SONAR_TEST_FILE_PATH }}" --target "dotnet" --targetargs "test --no-build" -f=opencover -o="coverage.xml"
+          coverlet "${{ inputs.test_file_path }}" --target "dotnet" --targetargs "test --no-build" -f=opencover -o="coverage.xml"
           dotnet-sonarscanner end /d:sonar.token="${{ secrets.SONAR_TOKEN }}"
           
