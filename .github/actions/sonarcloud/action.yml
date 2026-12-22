@@ -1,0 +1,60 @@
+name: 'SonarCloud'
+description: 'Runs the SonarCloud analysis of a .NET repository, with code coverage'
+
+inputs:
+  test-file-path:
+    description: 'Folder with the built test assemblies'
+    required: true
+  sonar-token:
+    description: 'SonarCloud token'
+    required: true
+  sonar-project-key:
+    description: 'SonarCloud project key'
+    required: true
+  sonar-organization:
+    description: 'SonarCloud organization'
+    required: true
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Set up JDK 17
+      uses: actions/setup-java@v6
+      with:
+        distribution: 'temurin'
+        java-version: '17'
+        overwrite-settings: false
+
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+
+    - name: Cache SonarCloud packages
+      uses: actions/cache@v6
+      with:
+        path: ~/.sonar/cache
+        key: ${{ runner.os }}-sonar
+        restore-keys: ${{ runner.os }}-sonar
+
+    - name: Install SonarCloud scanner
+      shell: bash
+      run: dotnet tool install --global dotnet-sonarscanner
+
+    - name: Install coverlet.console
+      shell: bash
+      run: dotnet tool install --global coverlet.console
+
+    - name: Build and analyze
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+        SONAR_TOKEN: ${{ inputs.sonar-token }}
+        SONAR_PROJECTKEY: ${{ inputs.sonar-project-key }}
+        SONAR_ORGNAME: ${{ inputs.sonar-organization }}
+        TEST_FILE_PATH: ${{ inputs.test-file-path }}
+      run: |
+        dotnet-sonarscanner begin /k:"$SONAR_PROJECTKEY" /o:"$SONAR_ORGNAME" /d:sonar.token="$SONAR_TOKEN" /d:sonar.host.url="https://sonarcloud.io" /d:sonar.cs.opencover.reportsPaths=coverage.xml
+        dotnet restore -p:RestorePackagesWithLockFile=True
+        dotnet build --no-restore
+        coverlet "$TEST_FILE_PATH" --target "dotnet" --targetargs "test --no-build" -f=opencover -o="coverage.xml"
+        dotnet-sonarscanner end /d:sonar.token="$SONAR_TOKEN"

@@ -1,0 +1,58 @@
+name: 'Publish to NuGet'
+description: 'Builds, packs and pushes the packages of a repository to NuGet.org with Trusted Publishing'
+
+# This is a composite action and not a reusable workflow on purpose. NuGet.org does not accept tokens from a
+# reusable workflow that lives in another repository: https://github.com/NuGet/NuGetGallery/issues/11000
+
+inputs:
+  nuget-user:
+    description: 'NuGet.org username (profile name, not the email) of the creator of the Trusted Publishing policy'
+    required: true
+  dotnet-version:
+    description: 'Version of the .NET SDK to use'
+    required: false
+    default: '10.0.x'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Get the version from the tag
+      shell: bash
+      run: |
+        if [[ "$GITHUB_REF" != refs/tags/v* ]]; then
+          echo "::error::Packages are only published from tags that start with 'v'. Current ref: $GITHUB_REF"
+          exit 1
+        fi
+        echo "VERSION=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_ENV"
+
+    - uses: actions/checkout@v7
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: ${{ inputs.dotnet-version }}
+
+    - name: Restore dependencies
+      shell: bash
+      run: dotnet restore -p:RestorePackagesWithLockFile=True
+
+    - name: Build
+      shell: bash
+      run: dotnet build --no-restore --configuration Release
+
+    - name: Pack project
+      shell: bash
+      run: dotnet pack --no-restore --no-build --configuration Release -p:PackageVersion="$VERSION" --output "$RUNNER_TEMP/packages"
+
+    # Right before the push, because the key is short-lived
+    - name: Get a temporary NuGet API key
+      id: login
+      uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+      with:
+        user: ${{ inputs.nuget-user }}
+
+    - name: Push package
+      shell: bash
+      env:
+        NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+      run: dotnet nuget push "$RUNNER_TEMP/packages"/*.nupkg -k "$NUGET_API_KEY" -s https://api.nuget.org/v3/index.json

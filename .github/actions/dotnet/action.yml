@@ -1,0 +1,37 @@
+name: '.NET build and test'
+description: 'Restores, builds and tests the solution of a repository'
+
+inputs:
+  dotnet-version:
+    description: 'Version of the .NET SDK to use'
+    required: false
+    default: '10.0.x'
+
+runs:
+  using: 'composite'
+  steps:
+    - uses: actions/checkout@v7
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v6
+      id: setup
+      with:
+        dotnet-version: ${{ inputs.dotnet-version }}
+
+    - name: Create temporary global.json
+      shell: bash
+      env:
+        DOTNET_SDK_VERSION: ${{ steps.setup.outputs.dotnet-version }}
+      run: printf '{"sdk":{"version":"%s"}}\n' "$DOTNET_SDK_VERSION" > ./global.json
+
+    - name: Restore dependencies
+      shell: bash
+      run: dotnet restore -p:RestorePackagesWithLockFile=True
+
+    - name: Build
+      shell: bash
+      run: dotnet build --configuration Release --no-restore
+
+    - name: Test
+      shell: bash
+      run: dotnet test --configuration Release --logger "GitHubActions;summary.includePassedTests=true;summary.includeSkippedTests=true" --no-build --verbosity normal --collect:"XPlat Code Coverage" --results-directory ./coverage
